@@ -67,10 +67,40 @@
 
 		//prepare the array
 		if (!empty($transcribe_queue)) {
+			//get the uuids of the submitted records that belong to this domain
+			$uuids = [];
+			$allowed = [];
 			foreach ($transcribe_queue as $row) {
-				$array['transcribe_queue'][$x]['checked'] = $row['checked'];
-				$array['transcribe_queue'][$x]['transcribe_queue_uuid'] = $row['transcribe_queue_uuid'];
-				$x++;
+				$uuids[] = $row['transcribe_queue_uuid'] ?? '';
+			}
+			if (!empty($uuids)) {
+				foreach ($uuids as $i => $uuid) {
+					$placeholders[] = ':uuid_' . $i;
+					$parameters['uuid_' . $i] = $uuid;
+				}
+				$sql = "select transcribe_queue_uuid ";
+				$sql .= "from v_transcribe_queue ";
+				$sql .= "where transcribe_queue_uuid in (" . implode(', ', $placeholders) . ") ";
+				if (!permission_exists('transcribe_queue_all')) {
+					$sql .= "and domain_uuid = :domain_uuid ";
+					$parameters['domain_uuid'] = $_SESSION['domain_uuid'];
+				}
+				$rows = $database->select($sql, $parameters, 'all');
+				if (is_array($rows) && @sizeof($rows) != 0) {
+					foreach ($rows as $row) {
+						$allowed[] = $row['transcribe_queue_uuid'];
+					}
+				}
+				unset($sql, $parameters, $placeholders, $rows, $row);
+			}
+
+			//build the array from the verified records only
+			foreach ($transcribe_queue as $row) {
+				if (in_array($row['transcribe_queue_uuid'] ?? '', $allowed)) {
+					$array['transcribe_queue'][$x]['checked'] = $row['checked'];
+					$array['transcribe_queue'][$x]['transcribe_queue_uuid'] = $row['transcribe_queue_uuid'];
+					$x++;
+				}
 			}
 		}
 
@@ -81,21 +111,21 @@
 		//send the array to the database class
 		switch ($action) {
 			case 'copy':
-				if (permission_exists('transcribe_queue_add')) {
+				if (!empty($array) && permission_exists('transcribe_queue_add')) {
 					$database->copy($array);
 					//$obj = new transcribe_queue;
 					//$obj->copy($transcribe_queue);
 				}
 				break;
 			case 'toggle':
-				if (permission_exists('transcribe_queue_edit')) {
+				if (!empty($array) && permission_exists('transcribe_queue_edit')) {
 					$database->toggle($array);
 					//$obj = new transcribe_queue;
 					//$obj->toggle($transcribe_queue);
 				}
 				break;
 			case 'delete':
-				if (permission_exists('transcribe_queue_delete')) {
+				if (!empty($array) && permission_exists('transcribe_queue_delete')) {
 					$database->delete($array);
 					//$obj = new transcribe_queue;
 					//$obj->delete($transcribe_queue);

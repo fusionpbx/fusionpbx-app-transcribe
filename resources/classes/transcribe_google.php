@@ -180,7 +180,11 @@ class transcribe_google implements transcribe_interface {
 
 		// start output buffer
 		ob_start();
-		$out = fopen('php://output', 'w');
+
+		// capture the curl verbose debug output in memory (it contains the
+		// Authorization header with the access token) so it is never leaked
+		// to the response or the error log
+		$out = fopen('php://memory', 'w+');
 
 		// ensure no errors for fopen
 		if (!$out) {

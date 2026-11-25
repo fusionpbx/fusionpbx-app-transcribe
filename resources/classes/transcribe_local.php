@@ -437,7 +437,8 @@ class transcribe_local implements transcribe_interface {
 		// echo " --form 'response_format=text' ";
 		// echo "\n";
 
-		// start output buffer
+		// start an output buffer to capture the curl verbose debug output
+		$ob_level = ob_get_level();
 		ob_start();
 		$out = fopen('php://output', 'w');
 
@@ -519,8 +520,14 @@ class transcribe_local implements transcribe_interface {
 		// run the curl request and transcription message
 		$message = curl_exec($ch);
 
-		// show the debug information
+		// close the output handle
 		fclose($out);
+
+		// discard the captured verbose output (it contains the Authorization
+		// header with the API key) so it is never leaked to the response/logs
+		if (ob_get_level() > $ob_level) {
+			ob_end_clean();
+		}
 
 		// check for errors
 		if (curl_errno($ch)) {

@@ -168,8 +168,10 @@ class transcribe_watson implements transcribe_interface {
 		//start output buffer
 		//ob_start();
 
-		//open standard output
-		$out = fopen('php://output', 'w');
+		//capture the curl verbose debug output in memory (it contains the
+		//Authorization header with the API key) so it is never leaked
+		//to the response or the error log
+		$out = fopen('php://memory', 'w+');
 
 		// initialize a curl handle
 		$ch = curl_init();
@@ -229,14 +231,12 @@ class transcribe_watson implements transcribe_interface {
 		curl_setopt($ch, CURLOPT_VERBOSE, true);
 		curl_setopt($ch, CURLOPT_STDERR, $out);
 
-		//show the debug information
-		fclose($out);
-
-		//save the buffer
-		//$this->debug = ob_get_clean();
-
 		// run the curl request and transcription message
 		$json_response = curl_exec($ch);
+
+		// discard the captured verbose output (it contains the Authorization
+		// header with the API key) so it is never leaked to the response/logs
+		fclose($out);
 
 		// check for errors
 		if (curl_errno($ch)) {

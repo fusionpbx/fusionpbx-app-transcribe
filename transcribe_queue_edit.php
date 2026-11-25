@@ -81,6 +81,21 @@
 				exit;
 			}
 
+		//restrict which records this user can modify
+			if ($action == 'update' && is_uuid($transcribe_queue_uuid) && !permission_exists('transcribe_queue_all')) {
+				//verify the record belongs to this domain before allowing the update
+				$sql = "select transcribe_queue_uuid from v_transcribe_queue where transcribe_queue_uuid = :transcribe_queue_uuid and domain_uuid = :domain_uuid ";
+				$parameters['transcribe_queue_uuid'] = $transcribe_queue_uuid;
+				$parameters['domain_uuid'] = $_SESSION['domain_uuid'];
+				$owner = $database->select($sql, $parameters, 'row');
+				unset($sql, $parameters);
+				if (empty($owner)) {
+					message::add($text['message-access_denied'] ?? 'Access denied', 'negative');
+					header('Location: transcribe_queue.php');
+					exit;
+				}
+			}
+
 		//process the http post data by submitted action
 			if ($_POST['action'] != '' && strlen($_POST['action']) > 0) {
 
