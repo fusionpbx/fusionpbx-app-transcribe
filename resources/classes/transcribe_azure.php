@@ -10,7 +10,7 @@ class transcribe_azure implements transcribe_interface {
 	 * declare private variables
 	 */
 	private $api_key;
-	private $api_url;
+	private $region;
 	private $language;
 	private $path;
 	private $filename;
@@ -29,7 +29,7 @@ class transcribe_azure implements transcribe_interface {
 
 		//build the setting object and get the recording path
 		$this->api_key = $settings->get('transcribe', 'api_key');
-		$this->api_url = $settings->get('transcribe', 'api_url');
+		$this->region = $settings->get('transcribe', 'region');
 		$this->language = $settings->get('transcribe', 'language');
 
 	}
@@ -149,7 +149,7 @@ class transcribe_azure implements transcribe_interface {
 	/**
 	 * transcribe - speech to text
 	 */
-	public function transcribe() : string {
+	public function transcribe(?string $output_type = 'text') : string {
 
 		//get the content type
 		if (file_exists($this->path.'/'.$this->filename)) {
@@ -174,15 +174,14 @@ class transcribe_azure implements transcribe_interface {
 		$out = fopen('php://memory', 'w+');
 
 		if (isset($this->api_key) && $this->api_key != '') {
-
-			$url = "https://" . $this->api_url . ".api.cognitive.microsoft.com/sts/v1.0/issueToken";
+			$url = "https://" . $this->region . ".api.cognitive.microsoft.com/speechtotext/transcriptions:transcribe?api-version=2025-10-15";
+			$file_path = $this->path . '/' . $this->filename;
 			$headers = [
-				"Content-type: application/x-www-form-urlencoded",
-				"Content-Length: 0",
+				"Content-type: multipart/form-data",
 				"Ocp-Apim-Subscription-Key: " . $this->api_key
 			];
 
-			// initialize a curl handle
+			//initialize a curl handle
 			$ch = curl_init($url);
 
 			//set the request method to POST
@@ -191,90 +190,80 @@ class transcribe_azure implements transcribe_interface {
 			//send the http headers
 			curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
 
+			//Set definition
+			$form = [
+				'definition' => json_encode([
+					'enhancedMode' => [
+						'enabled' => true,
+						'task' => 'transcribe'
+					],
+					'diarization' => [
+						'enabled' => true
+					]
+				])
+			];
+
+			//prepare to send the file or audio
+			if (file_exists($this->path.'/'.$this->filename)) {
+				//send the file using "audio" as the form field name
+				$form['audio'] = new CURLFile($file_path, $content_type);
+			}
+			elseif (!empty($this->audio_string)) {
+				//send the audio from as a string
+				$form['audio'] = new CURLStringFile($this->audio_string, $content_type);
+			}
+			else {
+				//audio file or string not found
+				return false;
+			}
+
+			//set the POST fields for the curl request
+			curl_setopt($ch, CURLOPT_POSTFIELDS, $form);
+
 			//return the response as a string instead of outputting it directly
 			curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 
-			//run the curl request to get the access token
-			$access_token = curl_exec($ch);
+			//add verbose for debugging
+			curl_setopt($ch, CURLOPT_VERBOSE, true);
+			curl_setopt($ch, CURLOPT_STDERR, $out);
+
+			//run the curl request to transcribe the message
+			$json_response = curl_exec($ch);
+
+			//check for errors
+			if (curl_errno($ch)) {
+				echo 'Error: ' . curl_error($ch);
+				exit;
+			}
 
 			//close the handle
 			curl_close($ch);
 
-			//if a token was returned then use it to make the transcribe request
-			if (empty($access_token)) {
-				return false;
-			}
-			else {
-				$url = "https://" . $this->api_url . ".stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=" . $this->language . "&format=detailed";
-				$file_path = $this->path . '/' . $this->filename;
-				$headers = [
-					"Authorization: Bearer " . $access_token,
-					"Content-type: audio/wav; codec=\"audio/pcm\"; samplerate=8000; trustsourcerate=false"
-				];
+			//convert the json to an a
+			$array = json_decode($json_response, true);
 
-				//initialize a curl handle
-				$ch = curl_init($url);
-
-				//set the request method to POST
-				curl_setopt($ch, CURLOPT_POST, true);
-
-				//send the http headers
-				curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-
-				//prepare to send the file or audio
-				if (file_exists($this->path.'/'.$this->filename)) {
-					//send the file using
-					curl_setopt($ch, CURLOPT_POSTFIELDS, file_get_contents($file_path));
-				}
-				elseif (!empty($this->audio_string)) {
-					//send the audio from as a string
-					curl_setopt($ch, CURLOPT_POSTFIELDS, $this->audio_string);
-				}
-				else {
-					//audio file or string not found
-					return false;
-				}
-
-				//return the response as a string instead of outputting it directly
-				curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-
-				//add verbose for debugging
-				curl_setopt($ch, CURLOPT_VERBOSE, true);
-				curl_setopt($ch, CURLOPT_STDERR, $out);
-
-				//run the curl request to transcribe the message
-				$json_response = curl_exec($ch);
-
-				//check for errors
-				if (curl_errno($ch)) {
-					echo 'Error: ' . curl_error($ch);
-					exit;
-				}
-
-				//close the handle
-				curl_close($ch);
-
-				//convert the json to an a
-				$array = json_decode($json_response, true);
-
-				//validate the json
-				if ($array === null) {
-					return 'invalid json';
-				}
-				else {
-					$this->message = $array['NBest'][0]['Display'];
-				}
+			//validate the json
+			if ($array === null) {
+				return 'invalid json';
 			}
 
+			if ($output_type === 'json') {
+				$segments = [];
+				foreach ($array['phrases'] as $row) {
+					$segments[] = [
+						'speaker' => $row['speaker'] ?? '1',
+						'start' => round($row['offsetMilliseconds'] / 1000, 3),
+						'end' => round(($row['offsetMilliseconds'] + $row['durationMilliseconds']) / 1000, 3),
+						'text' => $row['text'] ?? ''
+					];
+				}
+				$this->message = json_encode(['segments' => $segments], JSON_PRETTY_PRINT);
+			} else {
+				$this->message = $array['combinedPhrases'][0]['text'] ?? '';
+			}
 		}
 
-		//return the transcription
-		if (empty($this->message)) {
-			return '';
-		}
-		else {
-			return $this->message;
-		}
+		return $this->message;
 
 	}
 

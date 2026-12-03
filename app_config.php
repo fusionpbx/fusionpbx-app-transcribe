@@ -66,6 +66,14 @@
 		$apps[$x]['default_settings'][$y]['default_setting_enabled'] = "false";
 		$apps[$x]['default_settings'][$y]['default_setting_description'] = "Speech to Text API URL.";
 		$y++;
+		$apps[$x]['default_settings'][$y]['default_setting_uuid'] = "a46f50bb-9c72-41b6-b415-bca4778447bc";
+		$apps[$x]['default_settings'][$y]['default_setting_category'] = "transcribe";
+		$apps[$x]['default_settings'][$y]['default_setting_subcategory'] = "region";
+		$apps[$x]['default_settings'][$y]['default_setting_name'] = "text";
+		$apps[$x]['default_settings'][$y]['default_setting_value'] = "";
+		$apps[$x]['default_settings'][$y]['default_setting_enabled'] = "false";
+		$apps[$x]['default_settings'][$y]['default_setting_description'] = "Azure Speech resource region (for example eastus). Required for the azure engine.";
+		$y++;
 		$apps[$x]['default_settings'][$y]['default_setting_uuid'] = "f2a7c1d3-9e45-4b8a-a6c2-7d3e5f1b9c08";
 		$apps[$x]['default_settings'][$y]['default_setting_category'] = "transcribe";
 		$apps[$x]['default_settings'][$y]['default_setting_subcategory'] = "api_model";
